@@ -6,6 +6,7 @@ import LiveMonitor from './components/LiveMonitor';
 import AlertsCenter from './components/AlertsCenter';
 import ModelInfo from './components/ModelInfo';
 import Login from './components/Login';
+import FingerprintIntro from './components/FingerprintIntro';
 import { motion, AnimatePresence } from 'framer-motion';
 
 function App() {
@@ -13,6 +14,7 @@ function App() {
   const [token, setToken] = useState(null);
   const [username, setUsername] = useState('');
   
+  const [showIntro, setShowIntro] = useState(true);
   const [activeSection, setActiveSection] = useState('dashboard');
   const [alerts, setAlerts] = useState([]);
   const [systemUptime, setSystemUptime] = useState(0);
@@ -77,44 +79,68 @@ function App() {
     setAlerts(prev => [alert, ...prev]);
   };
 
-  // Scroll-spy: listen to scroll on the main container and find which section is in view
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    const sectionIds = ['dashboard', 'monitor', 'analyzer', 'model', 'alerts'];
-    const container = mainRef.current;
+  // Scroll-spy: track which section is visible as user scrolls the main content
+  const handleScroll = (e) => {
+    const container = e ? e.currentTarget : mainRef.current;
     if (!container) return;
 
-    const handleScroll = () => {
-      const scrollTop = container.scrollTop;
-      const containerHeight = container.clientHeight;
-      // Find the section whose top is closest to 30% down from the top of the viewport
-      const triggerPoint = scrollTop + containerHeight * 0.3;
+    const scrollTop = container.scrollTop;
+    const clientHeight = container.clientHeight;
+    const scrollHeight = container.scrollHeight;
+    const sectionIds = ['dashboard', 'monitor', 'analyzer', 'model', 'alerts'];
 
-      let current = sectionIds[0];
-      for (const id of sectionIds) {
-        const el = document.getElementById(id);
-        if (el && el.offsetTop <= triggerPoint) {
+    // At top of scroll
+    if (scrollTop < 50) {
+      setActiveSection(sectionIds[0]);
+      return;
+    }
+
+    // At bottom of scroll
+    if (scrollTop + clientHeight >= scrollHeight - 50) {
+      setActiveSection(sectionIds[sectionIds.length - 1]);
+      return;
+    }
+
+    const containerRect = container.getBoundingClientRect();
+    const triggerY = containerRect.top + containerRect.height * 0.3;
+
+    let current = sectionIds[0];
+    for (const id of sectionIds) {
+      const el = document.getElementById(id);
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= triggerY) {
           current = id;
         }
       }
-      setActiveSection(current);
-    };
+    }
+    setActiveSection(current);
+  };
 
-    container.addEventListener('scroll', handleScroll, { passive: true });
-    // Run once immediately to set initial state
-    handleScroll();
-
-    return () => container.removeEventListener('scroll', handleScroll);
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const timer = setTimeout(() => {
+      handleScroll();
+    }, 100);
+    return () => clearTimeout(timer);
   }, [isAuthenticated]);
 
   const scrollToSection = (id) => {
     setActiveSection(id);
     const el = document.getElementById(id);
-    if (el && mainRef.current) {
-      const top = el.offsetTop - 32;
-      mainRef.current.scrollTo({ top, behavior: 'smooth' });
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
+
+  // If 6-second fingerprint intro is active, show intro splash
+  if (showIntro) {
+    return (
+      <AnimatePresence mode="wait">
+        <FingerprintIntro key="intro-splash" onComplete={() => setShowIntro(false)} />
+      </AnimatePresence>
+    );
+  }
 
   // If not authenticated, return the Login Page with exit animation
   if (!isAuthenticated) {
@@ -179,28 +205,30 @@ function App() {
                 <button
                   key={item.id}
                   onClick={() => scrollToSection(item.id)}
-                  className={`relative flex items-center gap-3 px-4 py-3.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap outline-none outline-0 group w-full ${activeSection === item.id ? 'text-white' : 'text-gray-400 hover:text-gray-200'}`}
+                  className={`relative flex items-center gap-3 px-4 py-3.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap outline-none outline-0 group w-full ${activeSection === item.id ? 'text-white font-bold' : 'text-gray-400 hover:text-gray-200'}`}
                 >
                   {/* The sliding background indicator */}
                   {activeSection === item.id && (
                     <motion.div
                       layoutId="active-tab"
-                      className="absolute inset-0 bg-white/10 rounded-xl"
-                      transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                      className="absolute inset-0 bg-accentPrimary/15 border border-accentPrimary/30 rounded-xl"
+                      transition={{ type: "spring", stiffness: 350, damping: 30 }}
                     />
                   )}
                   {/* The left accent bar */}
                   {activeSection === item.id && (
                     <motion.div
                       layoutId="active-bar"
-                      className="absolute left-0 top-1/4 bottom-1/4 w-1 bg-accentPrimary rounded-r-full shadow-[0_0_10px_rgba(255,0,0,0.8)]"
-                      transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                      className="absolute left-0 top-1/4 bottom-1/4 w-1.5 bg-accentPrimary rounded-r-full shadow-[0_0_12px_rgba(255,0,0,1)]"
+                      transition={{ type: "spring", stiffness: 350, damping: 30 }}
                     />
                   )}
                   
                   <div className="relative z-10 flex items-center gap-3 w-full">
-                    {item.icon}
-                    <span className="font-mono tracking-wide">{item.label}</span>
+                    <div className={`transition-all duration-300 ${activeSection === item.id ? 'text-accentPrimary scale-110' : 'text-gray-400'}`}>
+                      {item.icon}
+                    </div>
+                    <span className={`font-mono tracking-wide transition-all duration-300 ${activeSection === item.id ? 'text-white font-bold tracking-wider' : ''}`}>{item.label}</span>
                     {item.id === 'alerts' && alerts.filter(a => a.status === 'new').length > 0 && (
                       <motion.span 
                         initial={{ scale: 0 }} animate={{ scale: 1 }}
@@ -216,7 +244,7 @@ function App() {
           </motion.aside>
 
           {/* Main Content Area */}
-          <main ref={mainRef} className="flex-1 p-4 md:p-6 lg:p-10 overflow-y-auto w-full relative scroll-smooth">
+          <main ref={mainRef} onScroll={handleScroll} className="flex-1 p-4 md:p-6 lg:p-10 overflow-y-auto w-full relative scroll-smooth">
             <div className="max-w-7xl mx-auto h-full relative z-10 space-y-24 pb-32">
               <section id="dashboard" className="pt-8">
                 <Dashboard />
